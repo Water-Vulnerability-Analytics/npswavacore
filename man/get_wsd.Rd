@@ -66,11 +66,17 @@ Ignored when \code{rapid = TRUE}, which always uses \code{TRUE}. Default: \code{
 \item{rapid}{Logical. Whether to use the settings for the rapid assessment.
 \itemize{
 \item \code{TRUE}: uses \code{conus = TRUE}, \code{fill_empty_coords = TRUE} and
-\code{sf = TRUE}, whatever those arguments are set to. Also drops sources
-whose \code{source_type} mentions municipal, hauled, tribal or purchased
-water (any case), and sources with no \code{source_type}.
+\code{sf = TRUE}, whatever those arguments are set to. Also keeps only the
+sources the park produces and still uses. It drops:
+\itemize{
+\item sources whose \code{source_type} mentions municipal, hauled, tribal,
+purchased, consecutive or reclaimed water (any case);
+\item sources whose \code{source_type} is unknown (\code{"U"});
+\item sources whose \code{active} is exactly \code{"inactive"}. Temporarily inactive
+sources and those with unknown \code{active} (\code{"U"}) are kept.
+}
 \item \code{FALSE}: uses \code{conus}, \code{fill_empty_coords} and \code{sf} as given, and keeps
-every source type.
+every source.
 }
 
 Default: \code{FALSE}.}

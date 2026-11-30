@@ -45,11 +45,15 @@
 #'   Ignored when `rapid = TRUE`, which always uses `TRUE`. Default: `TRUE`.
 #' @param rapid Logical. Whether to use the settings for the rapid assessment.
 #'   * `TRUE`: uses `conus = TRUE`, `fill_empty_coords = TRUE` and
-#'     `sf = TRUE`, whatever those arguments are set to. Also drops sources
-#'     whose `source_type` mentions municipal, hauled, tribal or purchased
-#'     water (any case), and sources with no `source_type`.
+#'     `sf = TRUE`, whatever those arguments are set to. Also keeps only the
+#'     sources the park produces and still uses. It drops:
+#'     - sources whose `source_type` mentions municipal, hauled, tribal,
+#'       purchased, consecutive or reclaimed water (any case);
+#'     - sources whose `source_type` is unknown (`"U"`);
+#'     - sources whose `active` is exactly `"inactive"`. Temporarily inactive
+#'       sources and those with unknown `active` (`"U"`) are kept.
 #'   * `FALSE`: uses `conus`, `fill_empty_coords` and `sf` as given, and keeps
-#'     every source type.
+#'     every source.
 #'
 #'   Default: `FALSE`.
 #' @param path String. Path to the WSD workbook (`.xlsx`). The function reads
@@ -117,10 +121,18 @@ get_wsd <- function(conus = TRUE,
   
   if (rapid == TRUE) {
     WSD_raw <- WSD_raw |>
-      # Filter to CONUS & NPS-Operated Systems only
-      dplyr::filter(!stringr::str_detect(source_type, 
-                                         stringr::regex("municipal|hauled|tribal|purchased",
-                                                        ignore_case = TRUE)))
+      dplyr::filter(
+        # Unknown source type ("U", read as NA): we can't tell whether the
+        # park produces the water, so it is left out
+        !is.na(source_type),
+        # Water the park gets from others, and reclaimed water
+        !stringr::str_detect(source_type,
+                             stringr::regex("municipal|hauled|tribal|purchased|consecutive|reclaimed",
+                                            ignore_case = TRUE)),
+        # Closed sources. An exact match, so "temporarily inactive" stays;
+        # unknown ("U", read as NA) stays too
+        is.na(active) | active != "inactive"
+      )
   }
   
   # handle coordinate filling
