@@ -31,7 +31,8 @@ US state boundaries, so it needs internet and takes longer. Each source
 with missing coordinates gets a point inside its park unit. For a unit
 made of separate pieces, the point is in the piece in the source's
 state (or the park's state when \code{source_state} is empty); if several
-pieces match, the first one is used. Sources whose park unit has no
+pieces match, the first one is used, with a warning that names those
+sources. Sources whose park unit has no
 boundary keep empty coordinates. Adds a \code{coords_flag} column
 (\code{"Source Coordinates"} or \code{"Centroid"}), and the filled rows are moved
 to the end of the table.

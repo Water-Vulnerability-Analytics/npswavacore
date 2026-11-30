@@ -19,7 +19,8 @@
 #'     with missing coordinates gets a point inside its park unit. For a unit
 #'     made of separate pieces, the point is in the piece in the source's
 #'     state (or the park's state when `source_state` is empty); if several
-#'     pieces match, the first one is used. Sources whose park unit has no
+#'     pieces match, the first one is used, with a warning that names those
+#'     sources. Sources whose park unit has no
 #'     boundary keep empty coordinates. Adds a `coords_flag` column
 #'     (`"Source Coordinates"` or `"Centroid"`), and the filled rows are moved
 #'     to the end of the table.
@@ -203,19 +204,26 @@ get_wsd <- function(conus = TRUE,
         
         WSD_missing_1 <- WSD_missing |>
           dplyr::filter(!is.na(source_state)) |>
-          dplyr::left_join(units_clustered, by = c("park_unit" = "UNIT_CODE", "source_state" = "STUSPS")) 
+          dplyr::left_join(units_clustered, by = c("park_unit" = "UNIT_CODE", "source_state" = "STUSPS"),
+                           relationship = "many-to-many")
         
         WSD_missing_2 <- WSD_missing |>
           dplyr::filter(is.na(source_state)) |>
-          dplyr::left_join(units_clustered, by = c("park_unit" = "UNIT_CODE", "state" = "STUSPS")) 
+          dplyr::left_join(units_clustered, by = c("park_unit" = "UNIT_CODE", "state" = "STUSPS"),
+                           relationship = "many-to-many")
         
-        # Sites with so not enough information to discern which of the units it should be assigned to...
-        # test <- bind_rows(WSD_missing_1, WSD_missing_2) |>
-        #   group_by(wsd_source_id) |>
-        #   mutate(count = n()) |>
-        #   filter(count > 1)
+        WSD_missing_joined <- dplyr::bind_rows(WSD_missing_1, WSD_missing_2)
         
-        WSD_missing_complete <- dplyr::bind_rows(WSD_missing_1, WSD_missing_2) |>
+        # Sources that match more than one piece of their park in their state:
+        # there isn't enough information to choose, so the first match is kept
+        multi_match <- unique(WSD_missing_joined$wsd_source_id[duplicated(WSD_missing_joined$wsd_source_id)])
+        if (length(multi_match) > 0) {
+          warning(length(multi_match), " source(s) with no coordinates match more than ",
+                  "one piece of their park unit in their state; the first piece is used: ",
+                  paste(multi_match, collapse = ", "), call. = FALSE)
+        }
+        
+        WSD_missing_complete <- WSD_missing_joined |>
           dplyr::distinct(wsd_source_id, .keep_all = TRUE) |>
           dplyr::mutate(source_longitude = sf::st_coordinates(geometry)[, 1],
                         source_latitude = sf::st_coordinates(geometry)[, 2]) |>
