@@ -31,7 +31,8 @@ US state boundaries, so it needs internet and takes longer. Each source
 with missing coordinates gets a point inside its park unit. For a unit
 made of separate pieces, the point is in the piece in the source's
 state (or the park's state when \code{source_state} is empty); if several
-pieces match, the first one is used. Sources whose park unit has no
+pieces match, the first one is used, with a warning that names those
+sources. Sources whose park unit has no
 boundary keep empty coordinates. Adds a \code{coords_flag} column
 (\code{"Source Coordinates"} or \code{"Centroid"}), and the filled rows are moved
 to the end of the table.
@@ -66,11 +67,17 @@ Ignored when \code{rapid = TRUE}, which always uses \code{TRUE}. Default: \code{
 \item{rapid}{Logical. Whether to use the settings for the rapid assessment.
 \itemize{
 \item \code{TRUE}: uses \code{conus = TRUE}, \code{fill_empty_coords = TRUE} and
-\code{sf = TRUE}, whatever those arguments are set to. Also drops sources
-whose \code{source_type} mentions municipal, hauled, tribal or purchased
-water (any case), and sources with no \code{source_type}.
+\code{sf = TRUE}, whatever those arguments are set to. Also keeps only the
+sources the park produces and still uses. It drops:
+\itemize{
+\item sources whose \code{source_type} mentions municipal, hauled, tribal,
+purchased, consecutive or reclaimed water (any case);
+\item sources whose \code{source_type} is unknown (\code{"U"});
+\item sources whose \code{active} is exactly \code{"inactive"}. Temporarily inactive
+sources and those with unknown \code{active} (\code{"U"}) are kept.
+}
 \item \code{FALSE}: uses \code{conus}, \code{fill_empty_coords} and \code{sf} as given, and keeps
-every source type.
+every source.
 }
 
 Default: \code{FALSE}.}
