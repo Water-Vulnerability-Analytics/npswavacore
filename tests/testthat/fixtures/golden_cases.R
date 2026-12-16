@@ -9,6 +9,11 @@
 # arguments added in npswavacore (such as get_wsd()'s `path`).
 # `needs`: "data" = the shared WaVA data folder, "internet" = a live download.
 # `downloads`: what an "internet" case fetches, named in its skip reason.
+# `baseline`: where the golden file comes from. "old" (the default): the old
+#   code at the pinned commit. "package": npswavacore itself, for a case whose
+#   output was changed on purpose, so the old code no longer gives the expected
+#   result. make_golden.R runs these with the npswavacore working tree, and
+#   `args` only has to work with the new function.
 
 golden_cases <- list(
   list(id = "get_wsd_defaults",
@@ -23,12 +28,16 @@ golden_cases <- list(
        fun = "get_wsd",
        args = list(park = c("GLAC", "MORA", "ROMO", "ZION")),
        needs = "data"),
-  # fill_empty_coords downloads the park system and the state boundaries
+  # fill_empty_coords downloads the park system and the state boundaries.
+  # The rapid filter changed on purpose (npswavacore #12 and #13: consecutive,
+  # reclaimed and inactive sources are dropped), so this case is compared with
+  # npswavacore's own output, not the old code's.
   list(id = "get_wsd_rapid",
        fun = "get_wsd",
        args = list(rapid = TRUE),
        needs = c("data", "internet"),
-       downloads = "NPS park boundaries (NPS Data Store) and US state boundaries (tigris)"),
+       downloads = "NPS park boundaries (NPS Data Store) and US state boundaries (tigris)",
+       baseline = "package"),
   list(id = "get_wsd_fill_all_states",
        fun = "get_wsd",
        args = list(fill_empty_coords = TRUE, conus = FALSE),
@@ -73,7 +82,8 @@ local({
     id <- if (is.character(case$id) && length(case$id) == 1) case$id else "?"
     bad <- function(...) stop("golden case ", id, ": ", ..., call. = FALSE)
     extra <- setdiff(names(case),
-                     c("id", "fun", "old_fun", "args", "needs", "downloads"))
+                     c("id", "fun", "old_fun", "args", "needs", "downloads",
+                       "baseline"))
     if (length(extra) > 0) bad("unknown field(s) ", toString(extra))
     if (id == "?") bad("`id` must be one string")
     if (!is.character(case$fun) || length(case$fun) != 1) {
@@ -90,6 +100,10 @@ local({
     if ("internet" %in% case$needs &&
         !(is.character(case$downloads) && length(case$downloads) == 1)) {
       bad("an \"internet\" case needs `downloads` (what it fetches)")
+    }
+    if (!is.null(case$baseline) &&
+        !identical(case$baseline, "old") && !identical(case$baseline, "package")) {
+      bad("`baseline` must be \"old\" or \"package\"")
     }
   }
   ids <- vapply(golden_cases, function(case) case$id, character(1))

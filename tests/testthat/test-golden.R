@@ -5,6 +5,11 @@
 # it; don't regenerate the golden file or loosen the comparison to make it
 # pass.
 #
+# Cases with `baseline = "package"` in golden_cases.R are compared with
+# npswavacore's own earlier output instead, because their output was changed
+# on purpose. A failure there means npswavacore's output has changed since
+# make_golden.R ran.
+#
 # Every skip names the case and what is missing. A service that is down is not
 # a skip: its error is reported as is. A failure also says what else has
 # changed since the golden run (R, packages, the data files it reads, and any
@@ -78,11 +83,20 @@ failure_info <- function(case) {
     info <- paste0(info, ". This case also downloads ", case$downloads,
                    ", which can change on its own")
   }
+  if (identical(case$baseline, "package")) {
+    info <- paste0(info, ". Its golden file comes from npswavacore itself ",
+                   "(see golden_info.txt), not the old code")
+  }
   info
 }
 
 for (case in golden_cases) {
-  test_that(paste("golden:", case$id, "matches the old code"), {
+  test_that(paste("golden:", case$id,
+                  if (identical(case$baseline, "package")) {
+                    "matches npswavacore's own baseline"
+                  } else {
+                    "matches the old code"
+                  }), {
     golden_file <- file.path(golden_dir, paste0(case$id, ".rds"))
     skip_if_not(file.exists(golden_file),
                 paste0(case$id, ": golden file missing: ", golden_file,

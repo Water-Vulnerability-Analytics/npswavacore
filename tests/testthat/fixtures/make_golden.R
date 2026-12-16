@@ -18,6 +18,13 @@
 # and golden/golden_env.csv (R and package versions, checksums of the data
 # files) for test-golden.R to compare against when a case fails.
 #
+# Cases with `baseline = "package"` in golden_cases.R are the exception: their
+# output was changed on purpose, so they come from npswavacore itself. Each runs
+# in a separate R process with pkgload::load_all() on this npswavacore working
+# tree and the same data folder (needs the callr and pkgload packages).
+# golden_info.txt records the npswavacore commit, and whether R/, DESCRIPTION
+# or NAMESPACE had uncommitted changes.
+#
 # Everything is written to a temporary folder first. golden/ is replaced only
 # if every case ran, so a failed run leaves the old golden files as they were.
 #
@@ -37,6 +44,7 @@ old_repo <- normalizePath(
 fixtures <- normalizePath(file.path("tests", "testthat", "fixtures"),
                           mustWork = TRUE)
 golden_dir <- file.path(fixtures, "golden")
+pkg_root <- normalizePath(".")
 
 if ("npswavacore" %in% loadedNamespaces()) {
   stop("npswavacore is loaded; run this in a fresh R session")
@@ -55,6 +63,32 @@ if (length(golden_commit_full) == 0) {
        "; run git fetch upstream")
 }
 clone_head <- git("rev-parse", "--short", "HEAD")
+
+# npswavacore itself, for the cases with `baseline = "package"`
+pkg_git <- function(...) {
+  system2("git", c("-C", shQuote(pkg_root), ...), stdout = TRUE)
+}
+pkg_head <- pkg_git("rev-parse", "--short", "HEAD")
+pkg_dirty <- length(pkg_git("status", "--porcelain", "--",
+                            "R", "DESCRIPTION", "NAMESPACE")) > 0
+data_dir <- normalizePath(file.path(old_repo, "data"))
+
+run_package_case <- function(case) {
+  callr::r(function(pkg_root, case) {
+    pkgload::load_all(pkg_root, quiet = TRUE)
+    warns <- character()
+    value <- withCallingHandlers(
+      do.call(case$fun, case$args),
+      warning = function(w) {
+        warns <<- c(warns, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(value = value, warns = warns)
+  },
+  args = list(pkg_root = pkg_root, case = case),
+  env = c(callr::rcmd_safe_env(), WAVA_DATA_DIR = data_dir))
+}
 
 # the old code exactly as it was at the pinned commit
 old_code <- file.path(tempfile("golden_"), "nps_water_vulnerability")
@@ -80,6 +114,8 @@ info <- c(
   paste("Old code: nps_water_vulnerability", golden_commit_full,
         "(pinned; setup.R and src/ extracted from that commit)"),
   paste("Playground clone was on:", clone_head, "(not used for the code)"),
+  paste0("npswavacore, for cases marked [npswavacore]: ", pkg_head,
+         if (pkg_dirty) " with uncommitted changes in R/, DESCRIPTION or NAMESPACE" else ""),
   paste("Data folder:", normalizePath("data")),
   paste("R:", R.version.string),
   "Package versions and data file checksums: golden_env.csv",
@@ -87,27 +123,36 @@ info <- c(
 )
 
 for (case in golden_cases) {
-  message("Running ", case$id)
-  old_fun <- if (is.null(case$old_fun)) case$fun else case$old_fun
-  warns <- character()
-  value <- withCallingHandlers(
-    do.call(old_fun, case$args),
-    warning = function(w) {
-      warns <<- c(warns, conditionMessage(w))
-      invokeRestart("muffleWarning")
-    },
-    error = function(e) {
-      message(case$id, " failed, so golden/ was not changed")
-    }
-  )
+  from_package <- identical(case$baseline, "package")
+  message("Running ", case$id, if (from_package) " with npswavacore" else "")
+  report_error <- function(e) {
+    message(case$id, " failed, so golden/ was not changed")
+  }
+  if (from_package) {
+    result <- withCallingHandlers(run_package_case(case), error = report_error)
+    value <- result$value
+    warns <- result$warns
+  } else {
+    old_fun <- if (is.null(case$old_fun)) case$fun else case$old_fun
+    warns <- character()
+    value <- withCallingHandlers(
+      do.call(old_fun, case$args),
+      warning = function(w) {
+        warns <<- c(warns, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      },
+      error = report_error
+    )
+  }
   saveRDS(value, file.path(out_dir, paste0(case$id, ".rds")))
   warn_text <- if (length(warns) > 0) {
     paste0(": ", paste(unique(warns), collapse = " | "))
   } else {
     ""
   }
-  info <- c(info, sprintf("%s: %s, %d rows, %d warning(s)%s",
-                          case$id, class(value)[1], NROW(value),
+  info <- c(info, sprintf("%s%s: %s, %d rows, %d warning(s)%s",
+                          case$id, if (from_package) " [npswavacore]" else "",
+                          class(value)[1], NROW(value),
                           length(warns), warn_text))
 }
 

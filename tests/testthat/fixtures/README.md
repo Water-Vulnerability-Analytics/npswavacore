@@ -18,16 +18,32 @@ Once development has moved off the playground, `b62f366` stops being the
 reference, and these tests either retire or become npswavacore's own regression
 baseline.
 
+### Cases with a package baseline
+
+When npswavacore changes a function's output on purpose, the old code can no
+longer give the expected result for that case. Such a case gets
+`baseline = "package"` in `golden_cases.R`: `make_golden.R` runs it with
+npswavacore itself (this working tree, loaded with `pkgload::load_all()` in a
+separate R process, on the same data folder), and `test-golden.R` names it
+"matches npswavacore's own baseline". Its golden file then guards against
+later, unintended changes. Check the intended change against the old code's
+output before marking a case this way.
+
+| Case | Since | Why |
+| --- | --- | --- |
+| `get_wsd_rapid` | 2026-11-30 | npswavacore #12 and #13: the rapid filter also drops consecutive, reclaimed and inactive sources. Checked: identical to the old code's output minus exactly those 223 rows. |
+
 ## Files
 
 - `golden_cases.R`: the calls to compare (function, arguments, and whether
   they need the shared data folder or internet), and the data files those
   calls read. It checks the fields of every case when it is sourced, so a typo
   stops with an error instead of silently dropping a skip.
-- `make_golden.R`: runs those calls with the old code at `b62f366` and saves
-  the results to `golden/<id>.rds`, plus `golden/golden_info.txt` (date, the
-  pinned commit, the commit the clone was on, the data folder, row and warning
-  counts) and `golden/golden_env.csv` (R and every package version, and a
+- `make_golden.R`: runs those calls with the old code at `b62f366` (or with
+  npswavacore, for cases with a package baseline; needs `callr` and `pkgload`)
+  and saves the results to `golden/<id>.rds`, plus `golden/golden_info.txt`
+  (date, the pinned commit, the commit the clone was on, the npswavacore
+  commit, the data folder, row and warning counts) and `golden/golden_env.csv` (R and every package version, and a
   checksum of each data file). It writes to a temporary folder first and
   replaces `golden/` only if every case ran, so a failed run (e.g. a service
   is down) leaves the old golden files as they were.
